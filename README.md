@@ -110,14 +110,15 @@ Commands that need several frames, such as `drive 300 fwd`, are queued and sent 
 
 1. Use **USB Mode: USB-OTG (TinyUSB)** and **USB CDC On Boot: Disabled**. Use the board's separate USB-to-UART port or the UART0 adapter described under Wiring A for flashing and the 115200-baud console. The ESP32-S3 native USB pins cannot host the Quadrant and act as the PC console at the same time.
 2. Connect the Quadrant to a **host-capable** port on the board. If the native port is device-only, use a USB host breakout: **D− → GPIO19, D+ → GPIO20, GND → GND, VBUS → a single suitable 5 V rail**. A USB-C host breakout needs source pull-ups on CC1/CC2. Check that the board's power source can supply the Quadrant; do not feed VBUS from multiple supplies or use both the native socket and breakout on those same data pins.
-3. Enter `active`, `go`, then `scan`. Check `locos` to confirm which trains are currently assigned SIDs **1** and **2**. Use `fwd mfx:1` and `fwd mfx:2` if needed to set direction before handing over speed control.
-4. Enter `quadrant on` and move both levers to idle. `quadrant` shows the last valid throttle positions and arming status. **THR 1 → mfx SID 1; THR 2 → mfx SID 2.** Each lever arms independently at or below 30%; moving it above that range raises speed toward 1000 at full travel. The reverse range also means zero speed, not reverse direction. Only speed changes are sent, at most one every 100 ms across both trains.
+3. Enter `active`, `go`, then `scan`. Check `locos` to confirm which trains are currently assigned SIDs **1** and **2**.
+4. Enter `quadrant on` and move both levers to idle. **THR 1 and ENG 1 control mfx SID 1; THR 2 and ENG 2 control mfx SID 2.** Set ENG to **ON for forward** or **OFF for reverse**. Each lever arms independently at or below 30%. Moving it above that range raises speed toward 1000 at full travel; pulling the lever below idle means zero speed in either direction.
+5. To change direction, return the lever to idle, flip its ENG switch, and wait for the lever to arm before raising it. If you flip the switch while moving, the sketch requests zero speed and waits for idle before applying the new direction. Direction and speed commands are sent at most once every 100 ms across both trains.
 
-The console prints both throttle positions on the first valid report after connecting and whenever either rounded percentage changes, for example `TCA Quadrant | THR 1: 26% | THR 2: 48%`. This runs independently of CAN and continues after `quadrant off`, which disables train control but leaves the USB host running.
+The console prints both throttle positions and ENG states on the first valid report after connecting, and whenever a rounded percentage or switch state changes. Use `quadrant` to see these readings and the arming status. You can check the switches with track power off; if ENG shows `unknown`, the Quadrant cannot arm. Logging runs independently of CAN and continues after `quadrant off`, which disables train control but leaves the USB host running.
 
 The Quadrant never turns on track power. Unplugging it or entering `quadrant off` requests zero speed for armed locos while CAN is available. Reconnecting requires returning both levers to idle. The serial `stop`, `reset`, `listen`, and `active` commands turn off Quadrant control; use `quadrant on` again to resume. Use `stop` for track power-off, and cut track power at the box if CAN is unavailable. Avoid sending other speed commands to these two locos while the Quadrant controls them.
 
-The supported device reports VID `044F`, PID `0407`, with HID report ID 1 and little-endian throttle axes in bytes 3–4 and 5–6.
+The supported device reports VID `044F`, PID `0407`, with HID report ID 1 and little-endian throttle axes in bytes 3–4 and 5–6. The switch positions come from HID Button usages 3 and 4, using the bit offsets from the device's report descriptor.
 
 ### Reading the log
 
