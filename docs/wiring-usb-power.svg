@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 580" role="img" aria-labelledby="title desc">
+  <title id="title">Wiring diagram: ESP32 powered by USB</title>
+  <desc id="desc">The PC powers and connects to the ESP32-S3 over USB. ESP32 3.3 volts powers the SN65HVD230. ESP32 ground is common with Märklin socket pin 2. CANH connects to pin 4 and CANL to pin 8. GPIO17 connects to transceiver D and GPIO18 to R. Socket supply pin 1 is left disconnected and insulated.</desc>
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #172033; }
+      .title { font-size: 23px; font-weight: 700; }
+      .note { font-size: 14px; fill: #526078; }
+      .box { fill: #fff; stroke: #cbd5e1; stroke-width: 2; }
+      .head { font-size: 17px; font-weight: 700; }
+      .body { font-size: 14px; }
+      .small { font-size: 12px; fill: #526078; }
+      .wire { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+      .usb { stroke: #0891b2; }
+      .ground { stroke: #64748b; }
+      .canh { stroke: #dc2626; }
+      .canl { stroke: #2563eb; }
+      .logic { stroke: #7c3aed; }
+      .vcc { stroke: #059669; }
+      .tag { font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="1038" height="578" rx="18" fill="#f7f9fc" stroke="#d7dfeb" stroke-width="2"/>
+  <text class="title" x="28" y="39">USB-powered ESP32-S3 · SN65HVD230 CAN interface</text>
+  <text class="note" x="28" y="64">Recommended for first use. Leave the Märklin socket's supply-positive wire disconnected.</text>
+
+  <rect class="box" x="28" y="140" width="220" height="255" rx="13"/>
+  <text class="head" x="48" y="175">Märklin MS2 socket</text>
+  <text class="small" x="48" y="198">reference pin numbers</text>
+  <text class="body" x="48" y="240">1 · supply +</text>
+  <text class="body" x="48" y="284">2 · signal GND</text>
+  <text class="body" x="48" y="324">4 · CAN H</text>
+  <text class="body" x="48" y="364">8 · CAN L</text>
+  <text class="small" x="48" y="383">Other contacts insulated</text>
+
+  <rect class="box" x="385" y="135" width="270" height="310" rx="13"/>
+  <text class="head" x="405" y="170">SN65HVD230 transceiver</text>
+  <text class="body" x="405" y="260">CANH · box pin 4</text>
+  <text class="body" x="405" y="300">CANL · box pin 8</text>
+  <text class="body" x="405" y="340">D · GPIO17</text>
+  <text class="body" x="405" y="380">R · GPIO18</text>
+  <text class="body" x="405" y="410">VCC · 3V3</text>
+  <text class="body" x="405" y="435">GND · common</text>
+
+  <rect class="box" x="740" y="130" width="270" height="320" rx="13"/>
+  <text class="head" x="760" y="166">ESP32-S3 dev board</text>
+  <text class="body" x="760" y="210">USB · power + serial</text>
+  <text class="body" x="760" y="235">3V3 → transceiver VCC</text>
+  <text class="body" x="760" y="270">GND ↔ socket pin 2</text>
+  <text class="body" x="760" y="305">GPIO17 · TWAI TX → D</text>
+  <text class="body" x="760" y="340">GPIO18 · TWAI RX ← R</text>
+  <text class="small" x="760" y="415">Use a 3.3 V-compatible board</text>
+
+  <rect class="box" x="740" y="500" width="270" height="54" rx="12"/>
+  <text class="head" x="760" y="534">PC USB → ESP32 USB port</text>
+
+  <path class="wire canh" d="M248 324 H330 V260 H385"/>
+  <path class="wire canl" d="M248 364 H350 V300 H385"/>
+  <path class="wire ground" d="M248 284 H285 V480 H725 V270 H740"/>
+  <path class="wire ground" d="M725 480 H340 V435 H385"/>
+  <path class="wire logic" d="M655 340 H695 V305 H740"/>
+  <path class="wire logic" d="M655 380 H715 V340 H740"/>
+  <path class="wire vcc" d="M655 410 H730 V235 H740"/>
+  <path class="wire usb" d="M875 500 V470 H875 V450"/>
+
+  <path d="M183 228 L197 242 M197 228 L183 242" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
+  <text class="tag" x="270" y="315" fill="#dc2626">pin 4 → CANH</text>
+  <text class="tag" x="270" y="384" fill="#2563eb">pin 8 → CANL</text>
+  <text class="tag" x="390" y="472" fill="#64748b">Common signal ground</text>
+  <text class="small" x="28" y="526">Insulate the unused pin 1 wire; do not connect box DC power in USB mode.</text>
+</svg>
