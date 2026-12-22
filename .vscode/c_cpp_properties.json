@@ -490,6 +490,7 @@
                 "C:\\Users\\sonix\\AppData\\Local\\Arduino15\\packages\\esp32\\tools\\esp32s3-libs\\4.0.0\\qio_qspi\\include",
                 "C:\\Users\\sonix\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\4.0.0\\cores\\esp32",
                 "C:\\Users\\sonix\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\4.0.0\\variants\\esp32s3",
+                "C:\\Users\\sonix\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\4.0.0\\libraries\\Preferences\\src",
                 "C:\\Users\\sonix\\AppData\\Local\\Arduino15\\packages\\esp32\\tools\\esp-x32\\2512\\xtensa-esp-elf\\include\\c++\\15.2.0",
                 "C:\\Users\\sonix\\AppData\\Local\\Arduino15\\packages\\esp32\\tools\\esp-x32\\2512\\xtensa-esp-elf\\include\\c++\\15.2.0\\xtensa-esp-elf\\esp32s3",
                 "C:\\Users\\sonix\\AppData\\Local\\Arduino15\\packages\\esp32\\tools\\esp-x32\\2512\\xtensa-esp-elf\\include\\c++\\15.2.0\\backward",

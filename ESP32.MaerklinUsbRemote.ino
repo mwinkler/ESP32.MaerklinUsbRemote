@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <Preferences.h>
 #include <driver/twai.h>
 #include <string.h>
 
@@ -9,7 +10,7 @@ constexpr uint16_t RequestHash = 0x0300;
 constexpr uint32_t MaxExtendedId = 0x1FFFFFFF;
 constexpr char Delimiters[] = " \t";
 
-constexpr size_t TxQueueSize = 8;
+constexpr size_t TxQueueSize = 40;
 constexpr uint32_t MfxUidBase = 0x4000;
 constexpr uint32_t DccUidBase = 0xC000;
 
@@ -25,7 +26,6 @@ uint32_t locoUid = 0;
 
 constexpr size_t MaxRoster = 16;
 constexpr unsigned long DiscoveryTimeoutMs = 10000;
-constexpr unsigned long ReRegistrationDelayMs = 2000;
 
 struct MfxLoco {
   uint32_t uid;
@@ -41,6 +41,7 @@ bool discoveryRequestPending = false;
 uint16_t requestedSid = 0;
 uint32_t lastFoundUid = 0;
 unsigned long discoveryDeadline = 0;
+Preferences storage;
 
 void clearTxQueue(const char *reason) {
   if (txCount > 0) {
@@ -207,9 +208,51 @@ uint16_t nextFreeSid() {
   return sid + 1;
 }
 
+void saveRoster() {
+  storage.putBytes("roster", roster, rosterCount * sizeof(MfxLoco));
+}
+
+void loadRoster() {
+  const size_t bytes = storage.getBytesLength("roster");
+  if (bytes % sizeof(MfxLoco) != 0 || bytes > sizeof(roster)) {
+    return;
+  }
+  rosterCount = storage.getBytes("roster", roster, bytes) / sizeof(MfxLoco);
+}
+
+// Stores uid/sid in the saved list (replacing any other loco with the same SID) and queues
+// mfx bind + verify. Binding again with the same values is harmless.
+bool bindLoco(uint32_t uid, uint16_t sid) {
+  MfxLoco *loco = findLoco(uid);
+  if (!loco) {
+    if (rosterCount == MaxRoster) {
+      Serial.println("ERR loco list full; use forget");
+      return false;
+    }
+    loco = &roster[rosterCount++];
+    loco->uid = uid;
+  }
+  loco->sid = sid;
+  for (size_t i = 0; i < rosterCount; ++i) {
+    if (roster[i].uid != uid && roster[i].sid == sid) {
+      roster[i] = roster[--rosterCount];
+      break;
+    }
+  }
+  saveRoster();
+
+  const uint8_t sidBytes[] = {static_cast<uint8_t>(sid >> 8), static_cast<uint8_t>(sid)};
+  if (!queueLocoCommand(0x02, uid, sidBytes, sizeof(sidBytes)) ||
+      !queueLocoCommand(0x03, uid, sidBytes, sizeof(sidBytes))) {
+    return false;
+  }
+  Serial.printf("mfx loco UID %08lX bound to SID %u\n", static_cast<unsigned long>(uid), sid);
+  return true;
+}
+
 void printRoster() {
   if (rosterCount == 0) {
-    Serial.println("No mfx locos registered; use scan");
+    Serial.println("No mfx locos saved; use scan or bind");
     return;
   }
   Serial.printf("%u mfx loco(s):\n", static_cast<unsigned>(rosterCount));
@@ -230,7 +273,8 @@ void startDiscovery(Discovery mode, unsigned long delayMs) {
 
 void finishDiscovery() {
   if (discovery == Discovery::Single) {
-    Serial.println("No unregistered mfx loco answered");
+    Serial.println("No unregistered mfx loco answered; locos registered before do not answer"
+                   " (see locos, or use bind <uid>)");
   } else if (discovery == Discovery::Scan) {
     Serial.println("Scan complete");
     if (!locoSelected && rosterCount > 0) {
@@ -279,35 +323,15 @@ void handleMfxDiscovery(const twai_message_t &frame) {
   }
   lastFoundUid = uid;
 
-  MfxLoco *loco = findLoco(uid);
+  const MfxLoco *known = findLoco(uid);
   uint16_t sid = requestedSid;
   if (sid == 0) {
-    sid = loco ? loco->sid : nextFreeSid();
+    sid = known ? known->sid : nextFreeSid();
   }
-  if (!loco) {
-    if (rosterCount == MaxRoster) {
-      Serial.println("ERR loco list full; restart the ESP32");
-      finishDiscovery();
-      return;
-    }
-    loco = &roster[rosterCount++];
-    loco->uid = uid;
-  }
-  loco->sid = sid;
-  for (size_t i = 0; i < rosterCount; ++i) {
-    if (&roster[i] != loco && roster[i].sid == sid) {
-      roster[i] = roster[--rosterCount];
-      break;
-    }
-  }
-
-  const uint8_t sidBytes[] = {static_cast<uint8_t>(sid >> 8), static_cast<uint8_t>(sid)};
-  if (!queueLocoCommand(0x02, uid, sidBytes, sizeof(sidBytes)) ||
-      !queueLocoCommand(0x03, uid, sidBytes, sizeof(sidBytes))) {
+  if (!bindLoco(uid, sid)) {
     discovery = Discovery::Idle;
     return;
   }
-  Serial.printf("mfx loco bound to SID %u\n", sid);
   if (discovery == Discovery::Single) {
     locoUid = MfxUidBase + sid;
     locoSelected = true;
@@ -408,13 +432,16 @@ bool parseDecimal(const char *token, uint32_t min, uint32_t max, uint32_t &value
 void printHelp() {
   Serial.println("Commands:");
   Serial.println("  help | listen | active | ping | stop | go | wake");
-  Serial.println("  scan                           register all mfx locos on the track and list them");
-  Serial.println("  locos                          list registered mfx locos");
-  Serial.println("  mfx [sid 1-16383]              register the next mfx loco and select it");
+  Serial.println("  scan                           re-bind saved mfx locos, register new ones, list all");
+  Serial.println("  locos                          list saved mfx locos");
+  Serial.println("  mfx [sid 1-16383]              register the next new mfx loco and select it");
+  Serial.println("  bind <hex-uid> [sid]           register an mfx loco by its UID and select it");
+  Serial.println("  forget                         clear the saved mfx loco list");
   Serial.println("  loco [mm|dcc|mfx <address>]    select a loco (mfx address = SID) or show the selection");
-  Serial.println("  drive <speed 0-1000> [fwd|rev] set speed, optionally after changing direction");
-  Serial.println("  fwd | rev                      change direction (the box stops the loco)");
-  Serial.println("  fn <0-31> on|off               switch a loco function, e.g. fn 0 on = lights");
+  Serial.println("  drive [loco] <0-1000> [fwd|rev] set speed, optionally after changing direction");
+  Serial.println("  fwd [loco] | rev [loco]        change direction (the box stops the loco)");
+  Serial.println("  fn [loco] <0-31> on|off        switch a loco function, e.g. fn 0 on = lights");
+  Serial.println("  [loco] = mm:<addr> | dcc:<addr> | mfx:<sid>, e.g. drive mfx:1 300 fwd; also selects it");
   Serial.println("  send <hex-id> [hex-byte ...]   send a raw extended CAN frame");
 }
 
@@ -491,23 +518,41 @@ void handleCommand(char *line) {
     handleSend(rest);
     return;
   }
-  const char *args[2] = {};
+  char *args[3] = {};
   unsigned argCount = 0;
-  for (const char *token = strtok_r(nullptr, Delimiters, &rest); token;
+  for (char *token = strtok_r(nullptr, Delimiters, &rest); token;
        token = strtok_r(nullptr, Delimiters, &rest)) {
-    if (argCount == 2) {
+    if (argCount == 3) {
       Serial.println("ERR too many arguments; see help");
       return;
     }
     args[argCount++] = token;
   }
 
+  // Loco commands accept an optional leading <protocol>:<address> that selects the loco first.
+  const bool locoCommand = strcmp(command, "drive") == 0 || strcmp(command, "fn") == 0 ||
+                           strcmp(command, "fwd") == 0 || strcmp(command, "rev") == 0;
+  if (locoCommand && argCount > 0) {
+    char *separator = strchr(args[0], ':');
+    if (separator) {
+      *separator = '\0';
+      if (!selectLoco(args[0], separator + 1)) {
+        Serial.println("ERR expected mm:<1-255>, dcc:<1-10239> or mfx:<1-16383>");
+        return;
+      }
+      for (unsigned i = 1; i < argCount; ++i) {
+        args[i - 1] = args[i];
+      }
+      --argCount;
+    }
+  }
+
   uint32_t value;
   uint8_t direction = 0;
-  if (strcmp(command, "drive") == 0 && argCount >= 1) {
+  if (strcmp(command, "drive") == 0 && (argCount == 1 || argCount == 2)) {
     if (!parseDecimal(args[0], 0, 1000, value) ||
         (argCount == 2 && !parseDirection(args[1], direction))) {
-      Serial.println("ERR usage: drive <speed 0-1000> [fwd|rev]");
+      Serial.println("ERR usage: drive [loco] <speed 0-1000> [fwd|rev]");
     } else if (requireLoco()) {
       const uint8_t speed[] = {static_cast<uint8_t>(value >> 8), static_cast<uint8_t>(value)};
       if (argCount == 1 || queueLocoCommand(0x05, locoUid, &direction, 1)) {
@@ -521,12 +566,12 @@ void handleCommand(char *line) {
   } else if (strcmp(command, "fn") == 0 && argCount == 2) {
     const bool on = strcmp(args[1], "on") == 0;
     if (!parseDecimal(args[0], 0, 31, value) || (!on && strcmp(args[1], "off") != 0)) {
-      Serial.println("ERR usage: fn <0-31> on|off");
+      Serial.println("ERR usage: fn [loco] <0-31> on|off");
     } else if (requireLoco()) {
       const uint8_t function[] = {static_cast<uint8_t>(value), static_cast<uint8_t>(on ? 1 : 0)};
       queueLocoCommand(0x06, locoUid, function, sizeof(function));
     }
-  } else if (strcmp(command, "loco") == 0 && argCount != 1) {
+  } else if (strcmp(command, "loco") == 0 && (argCount == 0 || argCount == 2)) {
     if (argCount == 2 && !selectLoco(args[0], args[1])) {
       Serial.println("ERR usage: loco mm <1-255> | dcc <1-10239> | mfx <1-16383>");
       return;
@@ -546,19 +591,41 @@ void handleCommand(char *line) {
       }
     }
   } else if (strcmp(command, "scan") == 0 && argCount == 0) {
+    if (!driverInstalled || !activeMode) {
+      Serial.println("ERR TX disabled; enter active first");
+      return;
+    }
     requestedSid = 0;
     lastFoundUid = 0;
-    rosterCount = 0;
-    locoSelected = false;
-    // System sub-command 09 sets the mfx re-registration counter; a new value makes every
-    // mfx decoder drop its session ID and answer discovery again.
-    const uint16_t counter = static_cast<uint16_t>(esp_random() | 1);
-    const uint8_t reRegister[] = {0x00, 0x00, 0x00, 0x00, 0x09,
-                                  static_cast<uint8_t>(counter >> 8), static_cast<uint8_t>(counter)};
-    if (queueMaerklin(0x00, reRegister, sizeof(reRegister))) {
-      startDiscovery(Discovery::Scan, ReRegistrationDelayMs);
-      Serial.println("mfx scan started; all mfx locos re-register (takes a few seconds each)");
+    // Saved locos keep their registration and do not answer discovery; bind them again so
+    // the box knows them, then search for new ones.
+    for (size_t i = 0; i < rosterCount; ++i) {
+      const MfxLoco loco = roster[i];
+      bindLoco(loco.uid, loco.sid);
     }
+    startDiscovery(Discovery::Scan, 0);
+    Serial.println("mfx scan started; searching for new locos (about 10 s)");
+  } else if (strcmp(command, "bind") == 0 && argCount >= 1 && argCount <= 2) {
+    uint32_t uid;
+    value = 0;
+    if (!parseHex(args[0], 8, 0xFFFFFFFF, uid) ||
+        (argCount == 2 && !parseDecimal(args[1], 1, 16383, value))) {
+      Serial.println("ERR usage: bind <hex-uid> [sid 1-16383]");
+      return;
+    }
+    if (value == 0) {
+      const MfxLoco *known = findLoco(uid);
+      value = known ? known->sid : nextFreeSid();
+    }
+    if (bindLoco(uid, static_cast<uint16_t>(value))) {
+      locoUid = MfxUidBase + value;
+      locoSelected = true;
+      Serial.printf("Selected mfx %lu\n", static_cast<unsigned long>(value));
+    }
+  } else if (strcmp(command, "forget") == 0 && argCount == 0) {
+    rosterCount = 0;
+    saveRoster();
+    Serial.println("Saved mfx loco list cleared");
   } else if (strcmp(command, "locos") == 0 && argCount == 0) {
     printRoster();
   } else if (argCount != 0) {
@@ -614,6 +681,11 @@ void pollSerial() {
 void setup() {
   Serial.begin(SerialBaud);
   Serial.println("Maerklin CAN console; enter help");
+  storage.begin("maerklin", false);
+  loadRoster();
+  if (rosterCount > 0) {
+    Serial.printf("%u saved mfx loco(s); enter locos\n", static_cast<unsigned>(rosterCount));
+  }
   startCan(false);
 }
 
