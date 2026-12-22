@@ -4,7 +4,7 @@
 
 constexpr gpio_num_t CanTx = GPIO_NUM_17;
 constexpr gpio_num_t CanRx = GPIO_NUM_18;
-constexpr unsigned long SerialBaud = 921600;
+constexpr unsigned long SerialBaud = 115200;
 constexpr uint16_t RequestHash = 0x0300;
 constexpr uint32_t MaxExtendedId = 0x1FFFFFFF;
 constexpr char Delimiters[] = " \t";

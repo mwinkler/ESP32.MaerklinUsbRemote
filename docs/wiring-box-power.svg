@@ -1,95 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 680" role="img" aria-labelledby="title desc">
-  <title id="title">Wiring diagram: ESP32 powered from Märklin box</title>
-  <desc id="desc">Märklin socket pin 1 accessory supply feeds a 5 volt buck converter. Pin 2 is common signal ground. Pins 4 and 8 connect to CANH and CANL on an SN65HVD230. The ESP32-S3 supplies 3.3 volts to the transceiver and connects GPIO17 to D and GPIO18 to R. A separate isolated 3.3 volt USB-UART adapter connects to ESP32 UART0 for serial.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 915" role="img" aria-labelledby="title desc">
+  <title id="title">Diagram A: box-powered ESP32-S3 wiring</title>
+  <desc id="desc">Original component layout with the Märklin socket at upper left, a buck converter in the upper middle, the ESP32-S3 at upper right, the CAN transceiver below, and the isolated USB-UART adapter at lower left. Each signal has its own routed line. Identical GND labels indicate a common ground, without long crossing ground wires.</desc>
   <defs>
     <style>
       text { font-family: "Segoe UI", Arial, sans-serif; fill: #172033; }
-      .title { font-size: 23px; font-weight: 700; }
-      .note { font-size: 14px; fill: #526078; }
-      .box { fill: #fff; stroke: #cbd5e1; stroke-width: 2; }
-      .head { font-size: 17px; font-weight: 700; }
-      .body { font-size: 14px; }
-      .small { font-size: 12px; fill: #526078; }
+      .title { font-size: 27px; font-weight: 700; }
+      .note { font-size: 14px; fill: #42526a; }
+      .card { fill: #fff; stroke: #cbd5e1; stroke-width: 2; }
+      .head { font-size: 18px; font-weight: 700; }
+      .sub { font-size: 13px; fill: #526078; }
+      .pin { font-size: 14px; }
+      .right { text-anchor: end; }
       .wire { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-      .power { stroke: #d97706; }
-      .ground { stroke: #64748b; }
-      .canh { stroke: #dc2626; }
-      .canl { stroke: #2563eb; }
-      .logic { stroke: #7c3aed; }
-      .vcc { stroke: #059669; }
-      .uart { stroke: #0891b2; }
-      .tag { font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+      .power { stroke: #b45309; }
+      .canh { stroke: #c53030; }
+      .canl { stroke: #2459be; }
+      .logic { stroke: #7136b5; }
+      .vcc { stroke: #087c56; }
+      .serial { stroke: #087b93; }
+      .serial2 { stroke: #bd6700; }
+      .ground { stroke: #526176; fill: none; stroke-width: 2; }
+      .warning { font-size: 14px; font-weight: 600; fill: #7c3509; }
     </style>
+    <marker id="arrow" viewBox="0 0 9 8" markerWidth="9" markerHeight="8"
+            markerUnits="userSpaceOnUse" refX="8" refY="4" orient="auto">
+      <path d="M0 0 L9 4 L0 8 Z" fill="#172033"/>
+    </marker>
   </defs>
-  <rect x="1" y="1" width="1098" height="678" rx="18" fill="#f7f9fc" stroke="#d7dfeb" stroke-width="2"/>
-  <text class="title" x="28" y="39">Box-powered ESP32-S3 · 5 V buck converter · isolated UART console</text>
-  <text class="note" x="28" y="64">Verify socket contacts and supply voltage first. All GND connections shown are common.</text>
+  <rect x="1" y="1" width="1118" height="913" rx="18" fill="#f5f7fb" stroke="#d7dfeb" stroke-width="2"/>
+  <text class="title" x="28" y="40">Wiring A · ESP32-S3 powered from the Märklin box</text>
+  <text class="note" x="28" y="66">Original device layout, with separate routes for power, CAN and serial. Line colors are not cable colors.</text>
 
-  <rect class="box" x="28" y="110" width="215" height="245" rx="13"/>
-  <text class="head" x="48" y="142">Märklin MS2 socket</text>
-  <text class="small" x="48" y="164">reference pin numbers</text>
-  <text class="body" x="48" y="199">1 · accessory supply +</text>
-  <text class="body" x="48" y="234">2 · signal GND</text>
-  <text class="body" x="48" y="269">4 · CAN H</text>
-  <text class="body" x="48" y="304">8 · CAN L</text>
-  <text class="small" x="48" y="336">Other contacts insulated</text>
+  <rect class="card" x="30" y="95" width="220" height="250" rx="12"/>
+  <text class="head" x="48" y="127">Märklin MS2 socket</text>
+  <text class="sub" x="48" y="150">reference pin numbers</text>
+  <text class="pin right" x="238" y="179">Pin 1 · supply +</text>
+  <text class="pin right" x="238" y="219">Pin 2 · signal GND</text>
+  <text class="pin right" x="238" y="259">Pin 4 · CAN H</text>
+  <text class="pin right" x="238" y="299">Pin 8 · CAN L</text>
+  <text class="sub" x="48" y="330">Other contacts insulated</text>
 
-  <rect class="box" x="330" y="95" width="225" height="150" rx="13"/>
-  <text class="head" x="350" y="128">DC/DC buck</text>
-  <text class="body" x="350" y="163">IN+ · verified box supply</text>
-  <text class="body" x="350" y="193">IN- · common GND</text>
-  <text class="body" x="350" y="224">OUT+ · regulated 5.0 V</text>
+  <rect class="card" x="360" y="95" width="240" height="195" rx="12"/>
+  <text class="head" x="380" y="129">DC/DC buck converter</text>
+  <text class="sub" x="380" y="151">Common-ground type</text>
+  <text class="pin" x="380" y="179">IN+</text>
+  <text class="pin" x="380" y="214">IN− · GND</text>
+  <text class="pin right" x="580" y="179">OUT+ · regulated 5.0 V</text>
+  <text class="pin right" x="580" y="214">OUT− · GND</text>
 
-  <rect class="box" x="780" y="90" width="295" height="325" rx="13"/>
-  <text class="head" x="800" y="124">ESP32-S3 dev board</text>
-  <text class="body" x="800" y="163">5V / VIN · 5 V-rated board input</text>
-  <text class="body" x="800" y="196">GND · common ground</text>
-  <text class="body" x="800" y="229">GPIO17 · TWAI TX → D</text>
-  <text class="body" x="800" y="262">GPIO18 · TWAI RX ← R</text>
-  <text class="body" x="800" y="295">3V3 → transceiver VCC</text>
-  <text class="body" x="800" y="328">GPIO43 · UART0 TX</text>
-  <text class="body" x="800" y="360">GPIO44 · UART0 RX</text>
-  <text class="small" x="800" y="393">No USB cable to the ESP32 in this power mode</text>
+  <rect class="card" x="820" y="85" width="260" height="350" rx="12"/>
+  <text class="head" x="840" y="119">ESP32-S3 dev board</text>
+  <text class="pin" x="840" y="159">5V / VIN · 5 V-rated input</text>
+  <text class="pin" x="840" y="194">GND · common</text>
+  <text class="pin" x="840" y="229">GPIO17 · TWAI TX</text>
+  <text class="pin" x="840" y="264">GPIO18 · TWAI RX</text>
+  <text class="pin" x="840" y="299">3V3</text>
+  <text class="pin" x="840" y="344">GPIO43 · UART0 TX</text>
+  <text class="pin" x="840" y="379">GPIO44 · UART0 RX</text>
+  <text class="sub" x="840" y="414">Leave the ESP32 USB port unplugged</text>
 
-  <rect class="box" x="430" y="330" width="300" height="220" rx="13"/>
-  <text class="head" x="450" y="364">SN65HVD230 transceiver</text>
-  <text class="body" x="450" y="399">CANH · box pin 4</text>
-  <text class="body" x="450" y="429">CANL · box pin 8</text>
-  <text class="body" x="450" y="459">D · GPIO17</text>
-  <text class="body" x="450" y="489">R · GPIO18</text>
-  <text class="body" x="450" y="512">VCC · 3V3</text>
-  <text class="body" x="450" y="539">GND · common</text>
+  <rect class="card" x="450" y="390" width="310" height="240" rx="12"/>
+  <text class="head" x="470" y="424">SN65HVD230 transceiver</text>
+  <text class="pin" x="470" y="454">CANH · box pin 4</text>
+  <text class="pin" x="470" y="494">CANL · box pin 8</text>
+  <text class="pin right" x="740" y="454">D / TXD</text>
+  <text class="pin right" x="740" y="494">R / RXD</text>
+  <text class="pin right" x="740" y="534">VCC · 3.3 V</text>
+  <text class="sub" x="470" y="603">GND · common</text>
 
-  <rect class="box" x="28" y="430" width="340" height="190" rx="13"/>
-  <text class="head" x="48" y="464">PC USB → isolated 3.3 V UART</text>
-  <text class="body" x="48" y="500">Adapter TX → ESP32 GPIO44 (UART0 RX)</text>
-  <text class="body" x="48" y="533">Adapter RX ← ESP32 GPIO43 (UART0 TX)</text>
-  <text class="body" x="48" y="566">Adapter GND ↔ ESP32 common GND</text>
-  <text class="small" x="48" y="596">Optional target reference → ESP32 3V3, if required</text>
+  <rect class="card" x="30" y="500" width="350" height="200" rx="12"/>
+  <text class="head" x="48" y="534">PC USB → isolated 3.3 V USB-UART</text>
+  <text class="sub" x="48" y="558">Adapter's isolated target side</text>
+  <text class="pin right" x="360" y="565">TX</text>
+  <text class="pin right" x="360" y="605">RX</text>
+  <text class="pin right" x="360" y="650">GND · common</text>
+  <text class="sub" x="48" y="683">Optional 3.3 V target reference: see note below</text>
 
-  <path class="wire power" d="M243 199 H290 V163 H330"/>
-  <path class="wire ground" d="M243 234 H290 V193 H330"/>
-  <path class="wire power" d="M555 224 H690 V163 H780"/>
-  <path class="wire ground" d="M555 193 H710 V196 H780"/>
+  <path class="wire power" d="M250 179 H360"/>
+  <path class="wire power" d="M600 179 H700 V159 H820"/>
 
-  <path class="wire canh" d="M243 269 H385 V399 H430"/>
-  <path class="wire canl" d="M243 304 H405 V429 H430"/>
-  <path class="wire logic" d="M730 459 H750 V229 H780"/>
-  <path class="wire logic" d="M730 489 H765 V262 H780"/>
-  <path class="wire vcc" d="M730 512 H745 V295 H780"/>
+  <path class="wire canh" d="M250 259 H340 V454 H450"/>
+  <path class="wire canl" d="M250 299 H330 V494 H450"/>
 
-  <path class="wire ground" d="M243 234 H265 V648 H765 V196 H780"/>
-  <path class="wire ground" d="M555 193 H725 V648 H765"/>
-  <path class="wire ground" d="M243 234 H265 V648 H418 V539 H430"/>
-  <path class="wire ground" d="M368 566 H385 V648 H765"/>
-  <path class="wire uart" d="M368 500 H395 V610 H750 V360 H780"/>
-  <path class="wire uart" d="M368 533 H410 V620 H765 V328 H780"/>
+  <path class="wire logic" d="M820 229 H785 V454 H760" marker-end="url(#arrow)"/>
+  <path class="wire logic" d="M760 494 H800 V264 H820" marker-end="url(#arrow)"/>
+  <path class="wire vcc" d="M820 299 H810 V534 H760" marker-end="url(#arrow)"/>
 
-  <text class="tag" x="253" y="188" fill="#a16207">pin 1 → IN+</text>
-  <text class="tag" x="252" y="257" fill="#dc2626">pin 4 → CANH</text>
-  <text class="tag" x="252" y="322" fill="#2563eb">pin 8 → CANL</text>
-  <text class="tag" x="570" y="215" fill="#a16207">5.0 V</text>
+  <path class="wire serial" d="M380 565 H400 V740 H1080 V379" marker-end="url(#arrow)"/>
+  <path class="wire serial2" d="M1080 344 H1110 V780 H390 V605 H380" marker-end="url(#arrow)"/>
 
-  <rect x="410" y="645" width="665" height="25" rx="7" fill="#fff7ed" stroke="#fed7aa"/>
-  <text class="small" x="422" y="662">Never connect USB 5 V to the ESP32 or buck output; use an isolated UART adapter for serial.</text>
+  <path class="ground" d="M250 219 H266 V231 M258 231 H274 M261 236 H271 M264 241 H268"/>
+
+  <path class="ground" d="M360 214 H344 V226 M336 226 H352 M339 231 H349 M342 236 H346"/>
+  <path class="ground" d="M600 214 H616 V226 M608 226 H624 M611 231 H621 M614 236 H618"/>
+
+  <path class="ground" d="M820 194 H804 V206 M796 206 H812 M799 211 H809 M802 216 H806"/>
+  <path class="ground" d="M605 630 V642 M597 642 H613 M600 647 H610 M603 652 H607"/>
+  <path class="ground" d="M380 650 H396 V662 M388 662 H404 M391 667 H401 M394 672 H398"/>
+
+  <rect x="30" y="823" width="330" height="72" rx="10" fill="#eef2f7" stroke="#cbd5e1"/>
+  <text class="sub" x="48" y="849">Identical GND labels are one common signal</text>
+  <text class="sub" x="48" y="872">ground, including the buck's IN− and OUT−.</text>
+
+  <rect x="390" y="823" width="690" height="72" rx="10" fill="#fff0df" stroke="#fed7aa"/>
+  <text class="warning" x="410" y="849">Never connect PC USB 5 V to the ESP32 or buck output.</text>
+  <text class="sub" x="410" y="872">Connect target-side 3.3 V reference to ESP32 3V3 only if the adapter requires it.</text>
 </svg>

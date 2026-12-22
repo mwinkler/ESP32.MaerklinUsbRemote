@@ -42,7 +42,7 @@ Use the native USB port with **USB Mode: Hardware CDC and JTAG** and **USB CDC O
 
 1. Select **ESP32S3 Dev Module** (or your exact S3 dev board) in Arduino IDE. Verify that it exposes GPIO17 and GPIO18. Match the USB CDC setting to the wiring option above.
 2. Upload the sketch. For box power, disconnect the buck while uploading over USB, then unplug USB before reconnecting the buck.
-3. Open a terminal at **921600 baud, 8N1**, with no flow control and a newline or carriage return after each command. For native USB CDC the terminal baud is nominal; on UART0 the adapter must support it. If needed, lower `SerialBaud` and the terminal rate together, at the cost of capture throughput.
+3. Open a terminal at **115200 baud, 8N1**, with no flow control and a newline or carriage return after each command. The baud setting is nominal for native USB CDC. On UART0, heavy CAN traffic can exceed the serial output rate.
 4. With an MS2 attached, start in listen-only mode and operate a control to verify RX. Listen-only does not transmit or ACK frames; without another active node to ACK the box, a quiet or retrying bus is possible. Once RX and wiring are proven, enter `active`, then `ping`. Start testing with the track clear or disconnected; `go` can energize the track and locomotives may move.
 
 Arduino CLI compile examples from the repository root:

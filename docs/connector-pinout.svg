@@ -17,25 +17,24 @@
   <text class="heading" x="30" y="39">10-pin Mini-DIN · MS2 CAN socket</text>
   <text class="sub" x="30" y="64">Outside view, looking into the box socket · key/notch at bottom</text>
 
-  <path d="M75 103 Q75 82 96 82 H369 Q390 82 390 103 V265 Q390 286 369 286 H96 Q75 286 75 265 Z" fill="#fff" stroke="#8492a6" stroke-width="3"/>
-  <path d="M208 286 L232 286 L220 301 Z" fill="#8492a6"/>
+  <path d="M232 74 A150 150 0 1 1 258 371 L258 354 H206 V371 A150 150 0 1 1 232 74 Z" fill="#fff" stroke="#8492a6" stroke-width="3"/>
 
-  <circle class="pin" cx="153" cy="126" r="17"/><text class="number" x="153" y="126">10</text>
-  <circle class="pin" cx="232" cy="126" r="17"/><text class="number" x="232" y="126">9</text>
-  <circle cx="311" cy="126" r="18" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/><text class="number" x="311" y="126">8</text>
+  <circle class="pin" cx="138" cy="126" r="17"/><text class="number" x="138" y="126">10</text>
+  <circle class="pin" cx="207" cy="126" r="17"/><text class="number" x="207" y="126">9</text>
+  <circle cx="320" cy="126" r="18" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/><text class="number" x="320" y="126">8</text>
 
   <circle class="pin" cx="129" cy="181" r="17"/><text class="number" x="129" y="181">7</text>
   <circle class="pin" cx="196" cy="181" r="17"/><text class="number" x="196" y="181">6</text>
   <circle class="pin" cx="263" cy="181" r="17"/><text class="number" x="263" y="181">5</text>
   <circle cx="330" cy="181" r="18" fill="#fee2e2" stroke="#dc2626" stroke-width="3"/><text class="number" x="330" y="181">4</text>
 
-  <circle class="pin" cx="153" cy="236" r="17"/><text class="number" x="153" y="236">3</text>
-  <circle cx="232" cy="236" r="18" fill="#e5e7eb" stroke="#475569" stroke-width="3"/><text class="number" x="232" y="236">2</text>
-  <circle cx="311" cy="236" r="18" fill="#fef3c7" stroke="#d97706" stroke-width="3"/><text class="number" x="311" y="236">1</text>
+  <circle class="pin" cx="159" cy="236" r="17"/><text class="number" x="159" y="236">3</text>
+  <circle cx="228" cy="236" r="18" fill="#e5e7eb" stroke="#475569" stroke-width="3"/><text class="number" x="228" y="236">2</text>
+  <circle cx="299" cy="236" r="18" fill="#fef3c7" stroke="#d97706" stroke-width="3"/><text class="number" x="299" y="236">1</text>
 
-  <path class="signal" d="M331 126 H421" stroke="#2563eb"/><text class="label" x="440" y="131">Pin 8 · CAN L</text>
+  <path class="signal" d="M338 126 H421" stroke="#2563eb"/><text class="label" x="440" y="131">Pin 8 · CAN L</text>
   <path class="signal" d="M350 181 H421" stroke="#dc2626"/><text class="label" x="440" y="186">Pin 4 · CAN H</text>
-  <path class="signal" d="M252 236 H421" stroke="#475569"/><text class="label" x="440" y="241">Pin 2 · signal GND</text>
-  <path class="signal" d="M331 236 H400 V292 H421" stroke="#d97706" fill="none"/><text class="label" x="440" y="297">Pin 1 · supply + (box-powered only)</text>
+  <path class="signal" d="M317 236 H421" stroke="#d97706"/><text class="label" x="440" y="241">Pin 1 · supply + (box-powered only)</text>
+  <path class="signal" d="M228 256 V269 H421" stroke="#475569" fill="none"/><text class="label" x="440" y="274">Pin 2 · signal GND</text>
   <text class="unused" x="421" y="340">Pins 3, 5, 6, 7, 9, 10: not used; leave disconnected.</text>
 </svg>
