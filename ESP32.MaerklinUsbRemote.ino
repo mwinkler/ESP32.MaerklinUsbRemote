@@ -6,7 +6,8 @@
 CanController can;
 LocoSelection locoSelection;
 MfxManager mfxManager(can, locoSelection);
-SerialConsole serialConsole(can, mfxManager, locoSelection);
+QuadrantController quadrant(can);
+SerialConsole serialConsole(can, mfxManager, locoSelection, quadrant);
 
 void handleCanFrame(const twai_message_t &frame, void *context) {
   static_cast<MfxManager *>(context)->handleFrame(frame);
@@ -22,4 +23,5 @@ void loop() {
   can.poll(handleCanFrame, &mfxManager);
   mfxManager.checkDiscovery();
   serialConsole.poll();
+  quadrant.poll();
 }

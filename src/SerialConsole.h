@@ -5,11 +5,13 @@
 #include "CanController.h"
 #include "LocoSelection.h"
 #include "MfxManager.h"
+#include "QuadrantController.h"
 
 class SerialConsole {
  public:
-  SerialConsole(CanController &can, MfxManager &mfx, LocoSelection &selection)
-      : can(can), mfx(mfx), selection(selection) {}
+  SerialConsole(CanController &can, MfxManager &mfx, LocoSelection &selection,
+                QuadrantController &quadrant)
+      : can(can), mfx(mfx), selection(selection), quadrant(quadrant) {}
 
   void begin() {
     Serial.begin(SerialBaud);
@@ -50,12 +52,13 @@ class SerialConsole {
   static constexpr unsigned long SerialBaud = 115200;
   static constexpr char Delimiters[] = " \t";
   static constexpr uint32_t MaxExtendedId = 0x1FFFFFFF;
-  static constexpr uint32_t MfxUidBase = 0x4000;
+  static constexpr uint32_t MfxUidBase = LocoSelection::MfxUidBase;
   static constexpr uint32_t DccUidBase = 0xC000;
 
   CanController &can;
   MfxManager &mfx;
   LocoSelection &selection;
+  QuadrantController &quadrant;
 
   static bool parseHex(const char *token, unsigned maxDigits, uint32_t limit,
                        uint32_t &value) {
@@ -108,6 +111,7 @@ class SerialConsole {
   void printHelp() const {
     Serial.println("Commands:");
     Serial.println("  help | listen | active | ping | stop | go | wake");
+    Serial.println("  quadrant [on|off]              show status or control mfx 1 and 2 via USB");
     Serial.println("  scan                           re-bind saved mfx locos, register new ones, list all");
     Serial.println("  locos                          list saved mfx locos");
     Serial.println("  mfx [sid 1-16383]              register the next new mfx loco and select it");
@@ -230,9 +234,8 @@ class SerialConsole {
           (argCount == 2 && !parseDirection(args[1], direction))) {
         Serial.println("ERR usage: drive [loco] <speed 0-1000> [fwd|rev]");
       } else if (requireLoco()) {
-        const uint8_t speed[] = {static_cast<uint8_t>(value >> 8), static_cast<uint8_t>(value)};
         if (argCount == 1 || can.queueLocoCommand(0x05, selection.uid, &direction, 1)) {
-          can.queueLocoCommand(0x04, selection.uid, speed, sizeof(speed));
+          can.queueSpeed(selection.uid, value);
         }
       }
     } else if ((strcmp(command, "fwd") == 0 || strcmp(command, "rev") == 0) && argCount == 0) {
@@ -273,14 +276,26 @@ class SerialConsole {
     } else if (strcmp(command, "forget") == 0 && argCount == 0) {
       mfx.forget();
     } else if (strcmp(command, "reset") == 0 && argCount == 0) {
+      quadrant.disable();
       mfx.reset();
     } else if (strcmp(command, "locos") == 0 && argCount == 0) {
       mfx.printRoster();
+    } else if (strcmp(command, "quadrant") == 0) {
+      if (argCount == 0) {
+        quadrant.printStatus();
+      } else if (argCount == 1 && strcmp(args[0], "on") == 0) {
+        quadrant.enable();
+      } else if (argCount == 1 && strcmp(args[0], "off") == 0) {
+        quadrant.disable();
+      } else {
+        Serial.println("ERR usage: quadrant [on|off]");
+      }
     } else if (argCount != 0) {
       Serial.println("ERR unexpected or missing argument; see help");
     } else if (strcmp(command, "help") == 0) {
       printHelp();
     } else if (strcmp(command, "listen") == 0 || strcmp(command, "active") == 0) {
+      quadrant.disable();
       can.start(strcmp(command, "active") == 0);
       mfx.cancelDiscovery();
       if (can.active()) {
@@ -296,6 +311,9 @@ class SerialConsole {
       const uint8_t power[] = {0x00, 0x00, 0x00, 0x00,
                                static_cast<uint8_t>(strcmp(command, "go") == 0 ? 1 : 0)};
       can.queueMaerklin(0x00, power, sizeof(power));
+      if (power[4] == 0) {
+        quadrant.disable();
+      }
     } else {
       Serial.println("ERR unknown command; see help");
     }

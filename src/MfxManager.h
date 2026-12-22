@@ -192,7 +192,7 @@ class MfxManager {
 
  private:
   static constexpr size_t MaxRoster = 16;
-  static constexpr uint32_t MfxUidBase = 0x4000;
+  static constexpr uint32_t MfxUidBase = LocoSelection::MfxUidBase;
   static constexpr unsigned long DiscoveryTimeoutMs = 10000;
 
   CanController &can;

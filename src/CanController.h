@@ -10,6 +10,8 @@ class CanController {
 
   bool installed() const { return driverInstalled; }
   bool active() const { return activeMode; }
+  bool readyForControl() const { return running && activeMode && !txPending && txCount == 0; }
+  uint32_t transmissionFailures() const { return txFailures; }
 
   void start(bool active) {
     if (driverInstalled) {
@@ -20,6 +22,10 @@ class CanController {
       if (status.state == TWAI_STATE_RUNNING &&
           !checkCan("CAN stop", twai_stop())) {
         return;
+      }
+      running = false;
+      if (txPending || txCount > 0) {
+        ++txFailures;
       }
       if (txPending) {
         Serial.println("ERR TX interrupted by CAN restart");
@@ -46,7 +52,8 @@ class CanController {
     }
     driverInstalled = true;
     activeMode = active;
-    if (checkCan("CAN start", twai_start())) {
+    running = checkCan("CAN start", twai_start());
+    if (running) {
       Serial.printf("CAN 250 kbit/s: %s\n", active ? "active" : "listen-only");
     }
   }
@@ -85,6 +92,11 @@ class CanController {
     return queueMaerklin(command, data, 4 + argLength);
   }
 
+  bool queueSpeed(uint32_t uid, uint16_t speed) {
+    const uint8_t data[] = {static_cast<uint8_t>(speed >> 8), static_cast<uint8_t>(speed)};
+    return queueLocoCommand(0x04, uid, data, sizeof(data));
+  }
+
   void poll(FrameHandler handler, void *context) {
     if (!driverInstalled) {
       return;
@@ -104,11 +116,14 @@ class CanController {
           txPending = true;
           Serial.printf("WARN TX failed; retry %u\n", txRetries);
         } else {
+          ++txFailures;
           Serial.println("ERR TX failed");
           clearTxQueue("previous TX failed");
         }
       }
       if (alerts & TWAI_ALERT_BUS_OFF) {
+        running = false;
+        ++txFailures;
         txPending = false;
         Serial.println("ERR CAN bus-off; check wiring, then enter listen or active");
         clearTxQueue("CAN bus-off");
@@ -145,7 +160,9 @@ class CanController {
 
   bool driverInstalled = false;
   bool activeMode = false;
+  bool running = false;
   bool txPending = false;
+  uint32_t txFailures = 0;
   twai_message_t lastTxFrame = {};
   unsigned txRetries = 0;
   unsigned long txHoldUntil = 0;
@@ -227,6 +244,8 @@ class CanController {
       const unsigned command = (frame.identifier >> 17) & 0xFF;
       txHoldUntil = millis() + (command == 0x02 || command == 0x03 ? MfxCommandGapMs : 0);
       logFrame("TX SUBMITTED", frame);
+    } else {
+      ++txFailures;
     }
   }
 };

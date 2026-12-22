@@ -1,6 +1,6 @@
 # ESP32-S3 serial console for the Märklin 60114
 
-The [Arduino sketch](ESP32.MaerklinUsbRemote.ino) monitors the Mobile Station 2 CAN bus at **250 kbit/s** and sends commands entered in a serial terminal. It uses the ESP32-S3's built-in TWAI controller and **one** external SN65HVD230 transceiver. No extra Arduino library is required.
+The [Arduino sketch](ESP32.MaerklinUsbRemote.ino) monitors the Mobile Station 2 CAN bus at **250 kbit/s** and sends commands entered in a serial terminal. It uses the ESP32-S3's built-in TWAI controller and **one** external SN65HVD230 transceiver. Every build includes Thrustmaster TCA Quadrant support and requires **EspUsbHost**. Quadrant control is off at boot.
 
 ## Identify the connector before wiring
 
@@ -36,7 +36,7 @@ Your cable was reported as `3 red / 10 black / 1 brown`, `5 yellow / 8 purple / 
 
 ![Wiring diagram: ESP32 powered from its USB port and connected to Märklin CAN through an SN65HVD230](docs/wiring-usb-power.svg)
 
-Use the native USB port with **USB Mode: Hardware CDC and JTAG** and **USB CDC On Boot: Enabled**. If your board instead uses an onboard USB-to-UART bridge, plug into that port and leave USB CDC On Boot **Disabled**. Insulate the unused box supply wire. This setup shares ground with the box; if the layout or PC is already grounded elsewhere, check for a ground loop and use an isolated interface if needed.
+To use the Quadrant, connect the PC to the board's onboard USB-to-UART bridge, with **USB Mode: USB-OTG (TinyUSB)** and **USB CDC On Boot: Disabled**. For serial-only use, you can instead use the native USB port with **USB Mode: Hardware CDC and JTAG** and **USB CDC On Boot: Enabled**; do not run `quadrant on` with that setup. Insulate the unused box supply wire. This setup shares ground with the box; if the layout or PC is already grounded elsewhere, check for a ground loop and use an isolated interface if needed.
 
 ## Build and use
 
@@ -45,19 +45,20 @@ The sketch keeps its classes in [`src/`](./src):
 - [`CanController.h`](./src/CanController.h) owns TWAI setup, CAN logging, and queued/retried transmission.
 - [`MfxManager.h`](./src/MfxManager.h) owns mfx discovery, registration, and the saved loco roster.
 - [`SerialConsole.h`](./src/SerialConsole.h) parses serial commands and selects/drives locos.
+- [`QuadrantController.h`](./src/QuadrantController.h) reads USB throttle reports and controls mfx SIDs 1 and 2.
 - [`LocoSelection.h`](./src/LocoSelection.h) defines the selected-loco state shared by the console and mfx manager.
 - `ESP32.MaerklinUsbRemote.ino` constructs the classes and runs their polling loops.
 
-1. Select **ESP32S3 Dev Module** (or your exact S3 dev board) in Arduino IDE. Verify that it exposes GPIO17 and GPIO18. Match the USB CDC setting to the wiring option above.
+1. Install **EspUsbHost** (built with version 2.11.1). Select **ESP32S3 Dev Module** (or your exact S3 dev board) in Arduino IDE. Verify that it exposes GPIO17 and GPIO18. Match the USB settings to your wiring. The [VS Code configuration](.vscode/arduino.json) defaults to USB-OTG with the console on UART0.
 2. Upload the sketch. For box power, disconnect the buck while uploading over USB, then unplug USB before reconnecting the buck.
 3. Open a terminal at **115200 baud, 8N1**, with no flow control and a newline or carriage return after each command. In VS Code Serial Monitor, set **Line Ending** to **LF** rather than **None**, then send `help`. A `Sent utf8 encoded message` entry is a local monitor message, not a reply from the ESP32. The baud setting is nominal for native USB CDC. On UART0, heavy CAN traffic can exceed the serial output rate.
 4. With an MS2 attached, start in listen-only mode and operate a control to verify RX. Listen-only does not transmit or ACK frames; without another active node to ACK the box, a quiet or retrying bus is possible. Once RX and wiring are proven, enter `active`, then `ping`. Start testing with the track clear or disconnected; `go` can energize the track and locomotives may move.
 
-Arduino CLI compile examples from the repository root:
+Arduino CLI compile examples from the repository root (USB host with UART0, then native USB for serial-only use):
 
 ```powershell
+arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default" .
 arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc" .
-arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default" .
 ```
 
 ### Serial commands
@@ -71,6 +72,7 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default"
 | `stop` | Send system STOP: ID `00000300`, data `00 00 00 00 00`. |
 | `go` | Send system GO: ID `00000300`, data `00 00 00 00 01`. |
 | `wake` | Send the bootloader start command: ID `00360300`, data `00 00 00 00 11`. `active` sends it automatically. |
+| `quadrant [on\|off]` | Show Quadrant status, enable throttle control, or disable it and request zero speed for the armed locos. Use USB-OTG and a UART0 console as described below. |
 | `scan` | Bind all saved mfx locos again, then search for new mfx locos (discovery ID `00020300`). Each new loco is bound to the next free session ID (SID) and saved. The search ends after 10 s without a new loco; then all locos are listed and the first one is selected. |
 | `locos` | List the saved mfx locos. The list is kept in flash and survives reflashing and power loss. |
 | `mfx [sid]` | Register only the next new mfx loco and select it. Without `sid`, the next free session ID is used. |
@@ -103,6 +105,17 @@ stop
 Only mfx locos can be found. Motorola and DCC locos do not report themselves; select them with `loco mm <address>` or `loco dcc <address>`. The session ID is the short address the box uses to drive a registered mfx loco; the 32-bit UID is only used for registration. An mfx decoder remembers its registration and no longer answers the search, which is why the sketch saves the list and `scan` binds the saved locos again instead of searching for them.
 
 Commands that need several frames, such as `drive 300 fwd`, are queued and sent one after another; up to 40 frames can wait. After an mfx bind or verify, the next frame waits 400 ms, because the box drops frames while it talks to the decoder. `TX SUBMITTED` means the driver accepted a frame; `TX OK` means a node acknowledged it, not that the box carried out the command. A failed frame is retried up to three times; after that the remaining queue is dropped, so check the wiring, bitrate, and the presence of another active node. For a bus-off error, fix the cause before entering `listen` or `active` again.
+
+### Optional: control two mfx locos with a USB TCA Quadrant
+
+1. Use **USB Mode: USB-OTG (TinyUSB)** and **USB CDC On Boot: Disabled**. Use the board's separate USB-to-UART port or the UART0 adapter described under Wiring A for flashing and the 115200-baud console. The ESP32-S3 native USB pins cannot host the Quadrant and act as the PC console at the same time.
+2. Connect the Quadrant to a **host-capable** port on the board. If the native port is device-only, use a USB host breakout: **D− → GPIO19, D+ → GPIO20, GND → GND, VBUS → a single suitable 5 V rail**. A USB-C host breakout needs source pull-ups on CC1/CC2. Check that the board's power source can supply the Quadrant; do not feed VBUS from multiple supplies or use both the native socket and breakout on those same data pins.
+3. Enter `active`, `go`, then `scan`. Check `locos` to confirm which trains are currently assigned SIDs **1** and **2**. Use `fwd mfx:1` and `fwd mfx:2` if needed to set direction before handing over speed control.
+4. Enter `quadrant on` and move both levers to idle. `quadrant` shows the last valid throttle positions and arming status. **THR 1 → mfx SID 1; THR 2 → mfx SID 2.** Each lever arms independently at or below 30%; moving it above that range raises speed toward 1000 at full travel. The reverse range also means zero speed, not reverse direction. Only speed changes are sent, at most one every 100 ms across both trains.
+
+The Quadrant never turns on track power. Unplugging it or entering `quadrant off` requests zero speed for armed locos while CAN is available. Reconnecting requires returning both levers to idle. The serial `stop`, `reset`, `listen`, and `active` commands turn off Quadrant control; use `quadrant on` again to resume. Use `stop` for track power-off, and cut track power at the box if CAN is unavailable. Avoid sending other speed commands to these two locos while the Quadrant controls them.
+
+The supported device reports VID `044F`, PID `0407`, with HID report ID 1 and little-endian throttle axes in bytes 3–4 and 5–6.
 
 ### Reading the log
 
