@@ -120,6 +120,23 @@ The Quadrant never turns on track power. Unplugging it or entering `quadrant off
 
 The supported device reports VID `044F`, PID `0407`, with HID report ID 1 and little-endian throttle axes in bytes 3–4 and 5–6. The switch positions come from HID Button usages 3 and 4, using the bit offsets from the device's report descriptor.
 
+#### TCA Quadrant button reference
+
+The button numbering below follows the [TCA Quadrant Airbus Edition user manual](https://ts.thrustmaster.com/download/accessories/Manuals/TCA_Quadrant/TCA_Quadrant_Airbus_Edition_user_manual.pdf), page 4 ("Mapping for the 16 buttons and 2 axes"). Keep this table as the physical-control lookup when adding future button mappings. The firmware should resolve usages from the HID report descriptor rather than assume fixed byte offsets; currently it reads usages 3 and 4.
+
+| HID button usage | Physical control | Current mapping |
+|---:|---|---|
+| 1 | Left engine lever end button | Unmapped |
+| 2 | Right engine lever end button | Unmapped |
+| 3 | ENG 1 master switch | mfx SID 1 direction: ON forward, OFF reverse |
+| 4 | ENG 2 master switch | mfx SID 2 direction: ON forward, OFF reverse |
+| 5 | Square button left of the engine-mode knob | Unmapped |
+| 6 | Square button right of the engine-mode knob | Unmapped |
+| 7 | Engine-mode knob, CRANK position | Unmapped |
+| 8 | Engine-mode knob, IGN/START position | Unmapped |
+| 9–12 | Left throttle lever detent markers | Not physical buttons; do not map as controls |
+| 13–16 | Right throttle lever detent markers | Not physical buttons; do not map as controls |
+
 ### Reading the log
 
 ```text
