@@ -42,7 +42,7 @@ Use the native USB port with **USB Mode: Hardware CDC and JTAG** and **USB CDC O
 
 1. Select **ESP32S3 Dev Module** (or your exact S3 dev board) in Arduino IDE. Verify that it exposes GPIO17 and GPIO18. Match the USB CDC setting to the wiring option above.
 2. Upload the sketch. For box power, disconnect the buck while uploading over USB, then unplug USB before reconnecting the buck.
-3. Open a terminal at **115200 baud, 8N1**, with no flow control and a newline or carriage return after each command. The baud setting is nominal for native USB CDC. On UART0, heavy CAN traffic can exceed the serial output rate.
+3. Open a terminal at **115200 baud, 8N1**, with no flow control and a newline or carriage return after each command. In VS Code Serial Monitor, set **Line Ending** to **LF** rather than **None**, then send `help`. A `Sent utf8 encoded message` entry is a local monitor message, not a reply from the ESP32. The baud setting is nominal for native USB CDC. On UART0, heavy CAN traffic can exceed the serial output rate.
 4. With an MS2 attached, start in listen-only mode and operate a control to verify RX. Listen-only does not transmit or ACK frames; without another active node to ACK the box, a quiet or retrying bus is possible. Once RX and wiring are proven, enter `active`, then `ping`. Start testing with the track clear or disconnected; `go` can energize the track and locomotives may move.
 
 Arduino CLI compile examples from the repository root:
@@ -62,11 +62,29 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default"
 | `ping` | Send a Märklin discovery request: ID `00300300`, no data. |
 | `stop` | Send system STOP: ID `00000300`, data `00 00 00 00 00`. |
 | `go` | Send system GO: ID `00000300`, data `00 00 00 00 01`. |
+| `wake` | Send the bootloader start command: ID `00360300`, data `00 00 00 00 11`. Use it if the box does not answer `ping`. |
+| `mfx <sid>` | Start mfx discovery (ID `00020300`). When the box reports a loco, bind it to session ID `sid` (1–16383), verify the binding and select the loco. Put only one unregistered mfx loco on the track. Repeat after each power-up of the box. |
+| `loco mm\|dcc\|mfx <address>` | Select a loco without discovery: Motorola 1–255, DCC 1–10239, or an mfx session ID that is already bound. Without arguments, show the selection. |
+| `drive <speed> [fwd\|rev]` | Set the selected loco's speed, 0–1000. With `fwd` or `rev`, change direction first. |
+| `fwd` / `rev` | Change direction. The box stops the loco when the direction changes. |
+| `fn <0-31> on\|off` | Switch a loco function, for example `fn 0 on` for the lights. |
 | `send <hex-id> [hex-byte ...]` | Send one extended CAN data frame. ID range: `0`–`1FFFFFFF`; zero to eight hex bytes, optionally prefixed by `0x`. DLC is inferred from the number of bytes. |
 
-For example, `send 00300300` is equivalent to `ping`. Change `RequestHash` in the sketch if the chosen `0300` hash conflicts with another node. For speed, direction, functions and accessories via `send`, use the command ID and payload from the [Märklin CAN protocol reference](https://www.marklin.com/fileadmin/media/produkte/CS2_can-protokoll_1-0.pdf) and the correct locomotive/accessory UID for your layout. The sketch does not discover or manage a roster.
+For example, `send 00300300` is equivalent to `ping`. Change `RequestHash` in the sketch if the chosen `0300` hash conflicts with another node. For accessories and other commands, use `send` with the command ID and payload from the [Märklin CAN protocol reference](https://www.marklin.com/fileadmin/media/produkte/CS2_can-protokoll_1-0.pdf).
 
-Wait for `TX OK` or an error before sending another frame. `TX SUBMITTED` means the driver accepted the request; `TX OK` means a node acknowledged the CAN frame, not that the box carried out the command. TX is single-shot; on failure, check the wiring, bitrate, and the presence of another active node. For a bus-off error, fix the cause before entering `listen` or `active` again.
+Typical session with one mfx loco on the track:
+
+```text
+active
+go
+mfx 5              wait for "mfx loco bound to SID 5 and selected"
+drive 300 fwd
+fn 0 on
+drive 0
+stop
+```
+
+Commands that need several frames, such as `drive 300 fwd`, are queued and sent one after another; up to eight frames can wait. `TX SUBMITTED` means the driver accepted a frame; `TX OK` means a node acknowledged it, not that the box carried out the command. TX is single-shot; on failure the remaining queue is dropped, so check the wiring, bitrate, and the presence of another active node. For a bus-off error, fix the cause before entering `listen` or `active` again.
 
 ### Reading the log
 

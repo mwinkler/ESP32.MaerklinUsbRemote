@@ -9,9 +9,28 @@ constexpr uint16_t RequestHash = 0x0300;
 constexpr uint32_t MaxExtendedId = 0x1FFFFFFF;
 constexpr char Delimiters[] = " \t";
 
+constexpr size_t TxQueueSize = 8;
+constexpr uint32_t MfxUidBase = 0x4000;
+constexpr uint32_t DccUidBase = 0xC000;
+
 bool driverInstalled = false;
 bool activeMode = false;
 bool txPending = false;
+twai_message_t txQueue[TxQueueSize];
+size_t txHead = 0;
+size_t txCount = 0;
+
+bool locoSelected = false;
+uint32_t locoUid = 0;
+uint16_t pendingMfxSid = 0;
+
+void clearTxQueue(const char *reason) {
+  if (txCount > 0) {
+    Serial.printf("WARN %u queued frame(s) dropped: %s\n", static_cast<unsigned>(txCount), reason);
+  }
+  txHead = 0;
+  txCount = 0;
+}
 
 bool checkCan(const char *operation, esp_err_t result) {
   if (result == ESP_OK) {
@@ -35,6 +54,7 @@ void startCan(bool active) {
       Serial.println("ERR TX interrupted by CAN restart");
       txPending = false;
     }
+    clearTxQueue("CAN restart");
     if (!checkCan("CAN uninstall", twai_driver_uninstall())) {
       return;
     }
@@ -63,11 +83,15 @@ void startCan(bool active) {
 const char *commandName(unsigned command) {
   switch (command) {
     case 0x00: return "system";
+    case 0x01: return "mfx-discovery";
+    case 0x02: return "mfx-bind";
+    case 0x03: return "mfx-verify";
     case 0x04: return "speed";
     case 0x05: return "direction";
     case 0x06: return "function";
     case 0x0B: return "accessory";
     case 0x18: return "ping";
+    case 0x1B: return "bootloader";
     default: return "unknown";
   }
 }
@@ -98,6 +122,77 @@ void logFrame(const char *source, const twai_message_t &frame) {
   }
 }
 
+bool queueFrame(twai_message_t frame) {
+  if (!driverInstalled || !activeMode) {
+    Serial.println("ERR TX disabled; enter active first");
+    return false;
+  }
+  if (txCount == TxQueueSize) {
+    Serial.println("ERR TX queue full; wait for TX results");
+    return false;
+  }
+  frame.extd = 1;
+  frame.ss = 1;
+  txQueue[(txHead + txCount) % TxQueueSize] = frame;
+  ++txCount;
+  return true;
+}
+
+void pumpTx() {
+  if (!driverInstalled || !activeMode || txPending || txCount == 0) {
+    return;
+  }
+  twai_message_t frame = txQueue[txHead];
+  txHead = (txHead + 1) % TxQueueSize;
+  --txCount;
+  if (checkCan("CAN transmit", twai_transmit(&frame, 0))) {
+    txPending = true;
+    logFrame("TX SUBMITTED", frame);
+  }
+}
+
+bool queueMaerklin(uint8_t command, const uint8_t *data, uint8_t length) {
+  twai_message_t frame = {};
+  frame.identifier = (static_cast<uint32_t>(command) << 17) | RequestHash;
+  frame.data_length_code = length;
+  if (length > 0) {
+    memcpy(frame.data, data, length);
+  }
+  return queueFrame(frame);
+}
+
+// Loco commands start with the 32-bit loco UID (big-endian), followed by the arguments.
+bool queueLocoCommand(uint8_t command, uint32_t uid, const uint8_t *args, uint8_t argLength) {
+  uint8_t data[8] = {static_cast<uint8_t>(uid >> 24), static_cast<uint8_t>(uid >> 16),
+                     static_cast<uint8_t>(uid >> 8), static_cast<uint8_t>(uid)};
+  memcpy(data + 4, args, argLength);
+  return queueMaerklin(command, data, 4 + argLength);
+}
+
+// The final discovery reply has DLC 5: mfx UID plus the bit count of the completed search.
+void handleMfxDiscovery(const twai_message_t &frame) {
+  if (!frame.extd || frame.rtr || frame.data_length_code != 5 ||
+      ((frame.identifier >> 16) & 0x1FF) != ((0x01 << 1) | 1)) {
+    return;
+  }
+  const uint32_t uid = (static_cast<uint32_t>(frame.data[0]) << 24) |
+                       (static_cast<uint32_t>(frame.data[1]) << 16) |
+                       (static_cast<uint32_t>(frame.data[2]) << 8) | frame.data[3];
+  Serial.printf("mfx loco found: UID %08lX\n", static_cast<unsigned long>(uid));
+  if (pendingMfxSid == 0) {
+    return;
+  }
+  const uint8_t sid[] = {static_cast<uint8_t>(pendingMfxSid >> 8),
+                         static_cast<uint8_t>(pendingMfxSid)};
+  if (queueLocoCommand(0x02, uid, sid, sizeof(sid)) &&
+      queueLocoCommand(0x03, uid, sid, sizeof(sid))) {
+    locoUid = MfxUidBase + pendingMfxSid;
+    locoSelected = true;
+    Serial.printf("mfx loco bound to SID %u and selected; use drive\n", pendingMfxSid);
+  }
+  pendingMfxSid = 0;
+}
+
 void pollCan() {
   if (!driverInstalled) {
     return;
@@ -112,10 +207,12 @@ void pollCan() {
     if (alerts & TWAI_ALERT_TX_FAILED) {
       txPending = false;
       Serial.println("ERR TX failed (single attempt)");
+      clearTxQueue("previous TX failed");
     }
     if (alerts & TWAI_ALERT_BUS_OFF) {
       txPending = false;
       Serial.println("ERR CAN bus-off; check wiring, then enter listen or active");
+      clearTxQueue("CAN bus-off");
     }
     if (alerts & TWAI_ALERT_ERR_PASS) {
       Serial.println("WARN CAN error-passive");
@@ -132,7 +229,9 @@ void pollCan() {
       break;
     }
     logFrame("RX", frame);
+    handleMfxDiscovery(frame);
   }
+  pumpTx();
 }
 
 bool parseHex(const char *token, unsigned maxDigits, uint32_t limit, uint32_t &value) {
@@ -164,21 +263,95 @@ bool parseHex(const char *token, unsigned maxDigits, uint32_t limit, uint32_t &v
   return digits > 0 && value <= limit;
 }
 
-void sendFrame(twai_message_t &frame) {
-  if (!driverInstalled || !activeMode) {
-    Serial.println("ERR TX disabled; enter active first");
+bool parseDecimal(const char *token, uint32_t min, uint32_t max, uint32_t &value) {
+  if (!token || !*token) {
+    return false;
+  }
+  value = 0;
+  for (; *token; ++token) {
+    if (*token < '0' || *token > '9') {
+      return false;
+    }
+    value = value * 10 + (*token - '0');
+    if (value > max) {
+      return false;
+    }
+  }
+  return value >= min;
+}
+
+void printHelp() {
+  Serial.println("Commands:");
+  Serial.println("  help | listen | active | ping | stop | go | wake");
+  Serial.println("  mfx <sid 1-16383>              discover the mfx loco on the track, bind and select it");
+  Serial.println("  loco [mm|dcc|mfx <address>]    select a loco (mfx address = SID) or show the selection");
+  Serial.println("  drive <speed 0-1000> [fwd|rev] set speed, optionally after changing direction");
+  Serial.println("  fwd | rev                      change direction (the box stops the loco)");
+  Serial.println("  fn <0-31> on|off               switch a loco function, e.g. fn 0 on = lights");
+  Serial.println("  send <hex-id> [hex-byte ...]   send a raw extended CAN frame");
+}
+
+bool selectLoco(const char *protocol, const char *address) {
+  uint32_t value;
+  if (strcmp(protocol, "mm") == 0 && parseDecimal(address, 1, 255, value)) {
+    locoUid = value;
+  } else if (strcmp(protocol, "dcc") == 0 && parseDecimal(address, 1, 10239, value)) {
+    locoUid = DccUidBase + value;
+  } else if (strcmp(protocol, "mfx") == 0 && parseDecimal(address, 1, 16383, value)) {
+    locoUid = MfxUidBase + value;
+  } else {
+    return false;
+  }
+  locoSelected = true;
+  return true;
+}
+
+void printLoco() {
+  if (!locoSelected) {
+    Serial.println("No loco selected; use loco or mfx");
+  } else if (locoUid >= DccUidBase) {
+    Serial.printf("Loco: dcc %lu\n", static_cast<unsigned long>(locoUid - DccUidBase));
+  } else if (locoUid >= MfxUidBase) {
+    Serial.printf("Loco: mfx %lu\n", static_cast<unsigned long>(locoUid - MfxUidBase));
+  } else {
+    Serial.printf("Loco: mm %lu\n", static_cast<unsigned long>(locoUid));
+  }
+}
+
+bool parseDirection(const char *token, uint8_t &direction) {
+  if (strcmp(token, "fwd") == 0) {
+    direction = 1;
+  } else if (strcmp(token, "rev") == 0) {
+    direction = 2;
+  } else {
+    return false;
+  }
+  return true;
+}
+
+bool requireLoco() {
+  if (!locoSelected) {
+    Serial.println("ERR no loco selected; use loco or mfx");
+  }
+  return locoSelected;
+}
+
+void handleSend(char *&rest) {
+  twai_message_t frame = {};
+  if (!parseHex(strtok_r(nullptr, Delimiters, &rest), 8, MaxExtendedId, frame.identifier)) {
+    Serial.println("ERR expected a 29-bit hex CAN ID; see help");
     return;
   }
-  if (txPending) {
-    Serial.println("ERR TX busy; wait for TX result");
-    return;
+  for (const char *byte = strtok_r(nullptr, Delimiters, &rest); byte;
+       byte = strtok_r(nullptr, Delimiters, &rest)) {
+    uint32_t value;
+    if (frame.data_length_code == sizeof(frame.data) || !parseHex(byte, 2, 0xFF, value)) {
+      Serial.println("ERR expected at most eight hex data bytes; see help");
+      return;
+    }
+    frame.data[frame.data_length_code++] = static_cast<uint8_t>(value);
   }
-  frame.extd = 1;
-  frame.ss = 1;
-  if (checkCan("CAN transmit", twai_transmit(&frame, 0))) {
-    txPending = true;
-    logFrame("TX SUBMITTED", frame);
-  }
+  queueFrame(frame);
 }
 
 void handleCommand(char *line) {
@@ -187,41 +360,73 @@ void handleCommand(char *line) {
   if (!command) {
     return;
   }
-  const char *argument = strtok_r(nullptr, Delimiters, &rest);
-  twai_message_t frame = {};
   if (strcmp(command, "send") == 0) {
-    if (!parseHex(argument, 8, MaxExtendedId, frame.identifier)) {
-      Serial.println("ERR expected a 29-bit hex CAN ID; see help");
+    handleSend(rest);
+    return;
+  }
+  const char *args[2] = {};
+  unsigned argCount = 0;
+  for (const char *token = strtok_r(nullptr, Delimiters, &rest); token;
+       token = strtok_r(nullptr, Delimiters, &rest)) {
+    if (argCount == 2) {
+      Serial.println("ERR too many arguments; see help");
       return;
     }
-    for (const char *byte = strtok_r(nullptr, Delimiters, &rest); byte;
-         byte = strtok_r(nullptr, Delimiters, &rest)) {
-      uint32_t value;
-      if (frame.data_length_code == sizeof(frame.data) || !parseHex(byte, 2, 0xFF, value)) {
-        Serial.println("ERR expected at most eight hex data bytes; see help");
-        return;
+    args[argCount++] = token;
+  }
+
+  uint32_t value;
+  uint8_t direction = 0;
+  if (strcmp(command, "drive") == 0 && argCount >= 1) {
+    if (!parseDecimal(args[0], 0, 1000, value) ||
+        (argCount == 2 && !parseDirection(args[1], direction))) {
+      Serial.println("ERR usage: drive <speed 0-1000> [fwd|rev]");
+    } else if (requireLoco()) {
+      const uint8_t speed[] = {static_cast<uint8_t>(value >> 8), static_cast<uint8_t>(value)};
+      if (argCount == 1 || queueLocoCommand(0x05, locoUid, &direction, 1)) {
+        queueLocoCommand(0x04, locoUid, speed, sizeof(speed));
       }
-      frame.data[frame.data_length_code++] = static_cast<uint8_t>(value);
     }
-    sendFrame(frame);
-    return;
-  }
-  if (argument) {
-    Serial.println("ERR unexpected argument; see help");
-    return;
-  }
-  if (strcmp(command, "help") == 0) {
-    Serial.println("Commands: help | listen | active | ping | stop | go | send <hex-id> [hex-byte ...]");
+  } else if ((strcmp(command, "fwd") == 0 || strcmp(command, "rev") == 0) && argCount == 0) {
+    if (requireLoco() && parseDirection(command, direction)) {
+      queueLocoCommand(0x05, locoUid, &direction, 1);
+    }
+  } else if (strcmp(command, "fn") == 0 && argCount == 2) {
+    const bool on = strcmp(args[1], "on") == 0;
+    if (!parseDecimal(args[0], 0, 31, value) || (!on && strcmp(args[1], "off") != 0)) {
+      Serial.println("ERR usage: fn <0-31> on|off");
+    } else if (requireLoco()) {
+      const uint8_t function[] = {static_cast<uint8_t>(value), static_cast<uint8_t>(on ? 1 : 0)};
+      queueLocoCommand(0x06, locoUid, function, sizeof(function));
+    }
+  } else if (strcmp(command, "loco") == 0 && argCount != 1) {
+    if (argCount == 2 && !selectLoco(args[0], args[1])) {
+      Serial.println("ERR usage: loco mm <1-255> | dcc <1-10239> | mfx <1-16383>");
+      return;
+    }
+    printLoco();
+  } else if (strcmp(command, "mfx") == 0 && argCount == 1) {
+    if (!parseDecimal(args[0], 1, 16383, value)) {
+      Serial.println("ERR usage: mfx <sid 1-16383>");
+    } else if (queueMaerklin(0x01, nullptr, 0)) {
+      pendingMfxSid = static_cast<uint16_t>(value);
+      Serial.println("mfx discovery started; put only one new loco on the track");
+    }
+  } else if (argCount != 0) {
+    Serial.println("ERR unexpected or missing argument; see help");
+  } else if (strcmp(command, "help") == 0) {
+    printHelp();
   } else if (strcmp(command, "listen") == 0 || strcmp(command, "active") == 0) {
     startCan(strcmp(command, "active") == 0);
   } else if (strcmp(command, "ping") == 0) {
-    frame.identifier = (0x18UL << 17) | RequestHash;
-    sendFrame(frame);
+    queueMaerklin(0x18, nullptr, 0);
+  } else if (strcmp(command, "wake") == 0) {
+    const uint8_t start[] = {0x00, 0x00, 0x00, 0x00, 0x11};
+    queueMaerklin(0x1B, start, sizeof(start));
   } else if (strcmp(command, "stop") == 0 || strcmp(command, "go") == 0) {
-    frame.identifier = RequestHash;
-    frame.data_length_code = 5;
-    frame.data[4] = strcmp(command, "go") == 0 ? 1 : 0;
-    sendFrame(frame);
+    const uint8_t power[] = {0x00, 0x00, 0x00, 0x00,
+                             static_cast<uint8_t>(strcmp(command, "go") == 0 ? 1 : 0)};
+    queueMaerklin(0x00, power, sizeof(power));
   } else {
     Serial.println("ERR unknown command; see help");
   }
