@@ -43,8 +43,8 @@ class QuadrantController {
                   current.address ? "receiving throttle reports" : "no valid throttle report");
     if (current.address) {
       for (unsigned i = 0; i < AxisCount; ++i) {
-        Serial.printf("  THR %u -> mfx %u: %lu%% (%s)\n", i + 1, i + 1,
-                      static_cast<unsigned long>((current.throttle[i] * 100UL + MaxAxis / 2) / MaxAxis),
+        Serial.printf("  THR %u -> mfx %u: %u%% (%s)\n", i + 1, i + 1,
+                      throttlePercent(current.throttle[i]),
                       axes[i].stopPending ? "stop pending" : axes[i].armed ? "armed" : "not armed");
       }
     }
@@ -64,11 +64,13 @@ class QuadrantController {
     }
     if (current.session != lastSession) {
       lastSession = current.session;
+      positionsLogged = false;
       disarm();
       if (enabled) {
         Serial.println("Quadrant disconnected; requesting zero speed, re-arm at idle after reconnect");
       }
     }
+    logThrottleChanges(current);
     const unsigned long now = millis();
     if (!can.readyForControl() || now - lastSend < UpdateIntervalMs) {
       return;
@@ -131,6 +133,8 @@ class QuadrantController {
   Axis axes[AxisCount];
   bool hostStarted = false;
   bool enabled = false;
+  bool positionsLogged = false;
+  unsigned lastLoggedPercent[AxisCount] = {};
   uint32_t lastSession = 0;
   uint32_t lastFailures = 0;
   unsigned nextAxis = 0;
@@ -159,6 +163,27 @@ class QuadrantController {
     const Input current = input;
     portEXIT_CRITICAL(&inputLock);
     return current;
+  }
+
+  static unsigned throttlePercent(uint16_t throttle) {
+    return (throttle * 100UL + MaxAxis / 2) / MaxAxis;
+  }
+
+  void logThrottleChanges(const Input &current) {
+    if (!current.address) {
+      return;
+    }
+    bool changed = !positionsLogged;
+    for (unsigned i = 0; i < AxisCount; ++i) {
+      const unsigned percent = throttlePercent(current.throttle[i]);
+      changed |= percent != lastLoggedPercent[i];
+      lastLoggedPercent[i] = percent;
+    }
+    if (changed) {
+      Serial.printf("TCA Quadrant | THR 1: %u%% | THR 2: %u%%\n",
+                    lastLoggedPercent[0], lastLoggedPercent[1]);
+      positionsLogged = true;
+    }
   }
 
   void disarm() {
