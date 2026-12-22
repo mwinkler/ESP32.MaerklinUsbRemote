@@ -40,6 +40,14 @@ Use the native USB port with **USB Mode: Hardware CDC and JTAG** and **USB CDC O
 
 ## Build and use
 
+The sketch keeps its classes in [`src/`](./src):
+
+- [`CanController.h`](./src/CanController.h) owns TWAI setup, CAN logging, and queued/retried transmission.
+- [`MfxManager.h`](./src/MfxManager.h) owns mfx discovery, registration, and the saved loco roster.
+- [`SerialConsole.h`](./src/SerialConsole.h) parses serial commands and selects/drives locos.
+- [`LocoSelection.h`](./src/LocoSelection.h) defines the selected-loco state shared by the console and mfx manager.
+- `ESP32.MaerklinUsbRemote.ino` constructs the classes and runs their polling loops.
+
 1. Select **ESP32S3 Dev Module** (or your exact S3 dev board) in Arduino IDE. Verify that it exposes GPIO17 and GPIO18. Match the USB CDC setting to the wiring option above.
 2. Upload the sketch. For box power, disconnect the buck while uploading over USB, then unplug USB before reconnecting the buck.
 3. Open a terminal at **115200 baud, 8N1**, with no flow control and a newline or carriage return after each command. In VS Code Serial Monitor, set **Line Ending** to **LF** rather than **None**, then send `help`. A `Sent utf8 encoded message` entry is a local monitor message, not a reply from the ESP32. The baud setting is nominal for native USB CDC. On UART0, heavy CAN traffic can exceed the serial output rate.
