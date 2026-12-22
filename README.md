@@ -63,7 +63,9 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default"
 | `stop` | Send system STOP: ID `00000300`, data `00 00 00 00 00`. |
 | `go` | Send system GO: ID `00000300`, data `00 00 00 00 01`. |
 | `wake` | Send the bootloader start command: ID `00360300`, data `00 00 00 00 11`. Use it if the box does not answer `ping`. |
-| `mfx <sid>` | Start mfx discovery (ID `00020300`). When the box reports a loco, bind it to session ID `sid` (1–16383), verify the binding and select the loco. Put only one unregistered mfx loco on the track. Repeat after each power-up of the box. |
+| `scan` | Register every mfx loco on the track. First sends a new mfx re-registration counter (system sub-command `09`, ID `00000300`) so locos registered in an earlier session answer again, then repeats mfx discovery (ID `00020300`) and binds each loco to the next free session ID (SID). Each search step times out after 10 s. Then lists the locos and selects the first one. |
+| `locos` | List the mfx locos registered since the ESP32 started. |
+| `mfx [sid]` | Register only the next unregistered mfx loco and select it. Without `sid`, the next free session ID is used. |
 | `loco mm\|dcc\|mfx <address>` | Select a loco without discovery: Motorola 1–255, DCC 1–10239, or an mfx session ID that is already bound. Without arguments, show the selection. |
 | `drive <speed> [fwd\|rev]` | Set the selected loco's speed, 0–1000. With `fwd` or `rev`, change direction first. |
 | `fwd` / `rev` | Change direction. The box stops the loco when the direction changes. |
@@ -72,17 +74,20 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default"
 
 For example, `send 00300300` is equivalent to `ping`. Change `RequestHash` in the sketch if the chosen `0300` hash conflicts with another node. For accessories and other commands, use `send` with the command ID and payload from the [Märklin CAN protocol reference](https://www.marklin.com/fileadmin/media/produkte/CS2_can-protokoll_1-0.pdf).
 
-Typical session with one mfx loco on the track:
+Typical session with mfx locos on the track:
 
 ```text
 active
 go
-mfx 5              wait for "mfx loco bound to SID 5 and selected"
+scan               wait for "Scan complete" and the loco list
+loco mfx 2         optional: pick another loco from the list
 drive 300 fwd
 fn 0 on
 drive 0
 stop
 ```
+
+Only mfx locos can be found. Motorola and DCC locos do not report themselves; select them with `loco mm <address>` or `loco dcc <address>`. The session ID is the short address the box uses to drive a registered mfx loco; the 32-bit UID is only used for registration.
 
 Commands that need several frames, such as `drive 300 fwd`, are queued and sent one after another; up to eight frames can wait. `TX SUBMITTED` means the driver accepted a frame; `TX OK` means a node acknowledged it, not that the box carried out the command. TX is single-shot; on failure the remaining queue is dropped, so check the wiring, bitrate, and the presence of another active node. For a bus-off error, fix the cause before entering `listen` or `active` again.
 
