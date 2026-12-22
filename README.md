@@ -58,16 +58,17 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default"
 |---|---|
 | `help` | List commands. |
 | `listen` | Restart CAN in passive mode. This is the power-up default. |
-| `active` | Restart CAN in normal mode. The ESP32 can ACK and transmit. |
+| `active` | Restart CAN in normal mode. The ESP32 can ACK and transmit. Also sends `wake`, because after power-up the 60114 ignores all commands until it receives it. |
 | `ping` | Send a Märklin discovery request: ID `00300300`, no data. |
 | `stop` | Send system STOP: ID `00000300`, data `00 00 00 00 00`. |
 | `go` | Send system GO: ID `00000300`, data `00 00 00 00 01`. |
-| `wake` | Send the bootloader start command: ID `00360300`, data `00 00 00 00 11`. Use it if the box does not answer `ping`. |
+| `wake` | Send the bootloader start command: ID `00360300`, data `00 00 00 00 11`. `active` sends it automatically. |
 | `scan` | Bind all saved mfx locos again, then search for new mfx locos (discovery ID `00020300`). Each new loco is bound to the next free session ID (SID) and saved. The search ends after 10 s without a new loco; then all locos are listed and the first one is selected. |
 | `locos` | List the saved mfx locos. The list is kept in flash and survives reflashing and power loss. |
 | `mfx [sid]` | Register only the next new mfx loco and select it. Without `sid`, the next free session ID is used. |
 | `bind <hex-uid> [sid]` | Register an mfx loco whose UID you know (for example from an earlier log line `mfx loco found: UID …`), save and select it. Use this for a loco that was registered before the list was saved. |
 | `forget` | Clear the saved mfx loco list. |
+| `reset` | Register all mfx locos from scratch. Sends a new mfx re-registration counter (system sub-command `09`, ID `00000300`, data `00 00 00 00 09 <counter>`), which makes every mfx decoder drop its registration. The box then searches by itself; each loco it reports is bound to the next session ID starting at 1. Ends 10 s after the last loco and saves the new list. Needs track power (`go`). |
 | `loco mm\|dcc\|mfx <address>` | Select a loco without discovery: Motorola 1–255, DCC 1–10239, or an mfx session ID that is already bound. Without arguments, show the selection. |
 | `drive [loco] <speed> [fwd\|rev]` | Set the loco's speed, 0–1000. With `fwd` or `rev`, change direction first. |
 | `fwd [loco]` / `rev [loco]` | Change direction. The box stops the loco when the direction changes. |
@@ -83,7 +84,7 @@ Typical session with mfx locos on the track:
 ```text
 active
 go
-scan               wait for "Scan complete" and the loco list
+scan               re-bind saved locos and add new ones; or "reset" to register all from scratch
 drive mfx:1 300 fwd
 fn mfx:2 0 on      lights of another loco; mfx 2 is now selected
 drive 0            applies to mfx 2
@@ -93,7 +94,7 @@ stop
 
 Only mfx locos can be found. Motorola and DCC locos do not report themselves; select them with `loco mm <address>` or `loco dcc <address>`. The session ID is the short address the box uses to drive a registered mfx loco; the 32-bit UID is only used for registration. An mfx decoder remembers its registration and no longer answers the search, which is why the sketch saves the list and `scan` binds the saved locos again instead of searching for them.
 
-Commands that need several frames, such as `drive 300 fwd`, are queued and sent one after another; up to eight frames can wait. `TX SUBMITTED` means the driver accepted a frame; `TX OK` means a node acknowledged it, not that the box carried out the command. TX is single-shot; on failure the remaining queue is dropped, so check the wiring, bitrate, and the presence of another active node. For a bus-off error, fix the cause before entering `listen` or `active` again.
+Commands that need several frames, such as `drive 300 fwd`, are queued and sent one after another; up to 40 frames can wait. After an mfx bind or verify, the next frame waits 400 ms, because the box drops frames while it talks to the decoder. `TX SUBMITTED` means the driver accepted a frame; `TX OK` means a node acknowledged it, not that the box carried out the command. A failed frame is retried up to three times; after that the remaining queue is dropped, so check the wiring, bitrate, and the presence of another active node. For a bus-off error, fix the cause before entering `listen` or `active` again.
 
 ### Reading the log
 

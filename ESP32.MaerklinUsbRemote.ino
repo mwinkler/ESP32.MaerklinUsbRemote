@@ -11,12 +11,17 @@ constexpr uint32_t MaxExtendedId = 0x1FFFFFFF;
 constexpr char Delimiters[] = " \t";
 
 constexpr size_t TxQueueSize = 40;
+constexpr unsigned MaxTxRetries = 3;
+constexpr unsigned long MfxCommandGapMs = 400;
 constexpr uint32_t MfxUidBase = 0x4000;
 constexpr uint32_t DccUidBase = 0xC000;
 
 bool driverInstalled = false;
 bool activeMode = false;
 bool txPending = false;
+twai_message_t lastTxFrame = {};
+unsigned txRetries = 0;
+unsigned long txHoldUntil = 0;
 twai_message_t txQueue[TxQueueSize];
 size_t txHead = 0;
 size_t txCount = 0;
@@ -159,7 +164,8 @@ bool queueFrame(twai_message_t frame) {
 }
 
 void pumpTx() {
-  if (!driverInstalled || !activeMode || txPending || txCount == 0) {
+  if (!driverInstalled || !activeMode || txPending || txCount == 0 ||
+      static_cast<long>(millis() - txHoldUntil) < 0) {
     return;
   }
   twai_message_t frame = txQueue[txHead];
@@ -167,6 +173,11 @@ void pumpTx() {
   --txCount;
   if (checkCan("CAN transmit", twai_transmit(&frame, 0))) {
     txPending = true;
+    lastTxFrame = frame;
+    txRetries = 0;
+    // The box needs about 200 ms to send an mfx bind/verify to the track; frames sent meanwhile get lost.
+    const unsigned command = (frame.identifier >> 17) & 0xFF;
+    txHoldUntil = millis() + (command == 0x02 || command == 0x03 ? MfxCommandGapMs : 0);
     logFrame("TX SUBMITTED", frame);
   }
 }
@@ -355,8 +366,15 @@ void pollCan() {
     }
     if (alerts & TWAI_ALERT_TX_FAILED) {
       txPending = false;
-      Serial.println("ERR TX failed (single attempt)");
-      clearTxQueue("previous TX failed");
+      if (txRetries < MaxTxRetries &&
+          twai_transmit(&lastTxFrame, 0) == ESP_OK) {
+        ++txRetries;
+        txPending = true;
+        Serial.printf("WARN TX failed; retry %u\n", txRetries);
+      } else {
+        Serial.println("ERR TX failed");
+        clearTxQueue("previous TX failed");
+      }
     }
     if (alerts & TWAI_ALERT_BUS_OFF) {
       txPending = false;
@@ -437,6 +455,7 @@ void printHelp() {
   Serial.println("  mfx [sid 1-16383]              register the next new mfx loco and select it");
   Serial.println("  bind <hex-uid> [sid]           register an mfx loco by its UID and select it");
   Serial.println("  forget                         clear the saved mfx loco list");
+  Serial.println("  reset                          make all mfx locos forget their registration, then register all again");
   Serial.println("  loco [mm|dcc|mfx <address>]    select a loco (mfx address = SID) or show the selection");
   Serial.println("  drive [loco] <0-1000> [fwd|rev] set speed, optionally after changing direction");
   Serial.println("  fwd [loco] | rev [loco]        change direction (the box stops the loco)");
@@ -626,6 +645,32 @@ void handleCommand(char *line) {
     rosterCount = 0;
     saveRoster();
     Serial.println("Saved mfx loco list cleared");
+  } else if (strcmp(command, "reset") == 0 && argCount == 0) {
+    if (!driverInstalled || !activeMode) {
+      Serial.println("ERR TX disabled; enter active first");
+      return;
+    }
+    // System sub-command 09 sets the mfx re-registration counter. A changed value makes every
+    // mfx decoder drop its registration; the box then searches by itself and reports each loco.
+    uint16_t counter = storage.getUShort("counter", 0) + 1;
+    if (counter == 0) {
+      counter = 1;
+    }
+    const uint8_t reRegister[] = {0x00, 0x00, 0x00, 0x00, 0x09,
+                                  static_cast<uint8_t>(counter >> 8), static_cast<uint8_t>(counter)};
+    if (queueMaerklin(0x00, reRegister, sizeof(reRegister))) {
+      storage.putUShort("counter", counter);
+      rosterCount = 0;
+      saveRoster();
+      locoSelected = false;
+      requestedSid = 0;
+      lastFoundUid = 0;
+      discovery = Discovery::Scan;
+      discoveryRequestPending = false;
+      discoveryDeadline = millis() + DiscoveryTimeoutMs;
+      Serial.printf("mfx re-registration %u started; all locos register again (about 5 s each)\n",
+                    counter);
+    }
   } else if (strcmp(command, "locos") == 0 && argCount == 0) {
     printRoster();
   } else if (argCount != 0) {
@@ -634,6 +679,11 @@ void handleCommand(char *line) {
     printHelp();
   } else if (strcmp(command, "listen") == 0 || strcmp(command, "active") == 0) {
     startCan(strcmp(command, "active") == 0);
+    if (activeMode) {
+      // After power-up the box stays in its bootloader until it receives this start command.
+      const uint8_t start[] = {0x00, 0x00, 0x00, 0x00, 0x11};
+      queueMaerklin(0x1B, start, sizeof(start));
+    }
   } else if (strcmp(command, "ping") == 0) {
     queueMaerklin(0x18, nullptr, 0);
   } else if (strcmp(command, "wake") == 0) {
